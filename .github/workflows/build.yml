@@ -11,6 +11,9 @@ jobs:
   build:
     runs-on: ubuntu-latest
 
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -21,10 +24,7 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android packages
+      - name: Locate Android SDK Manager
         run: |
           SDKMANAGER=$(find "$ANDROID_HOME" -name sdkmanager -type f | head -n 1)
 
@@ -33,8 +33,11 @@ jobs:
             exit 1
           fi
 
+          echo "SDKMANAGER=$SDKMANAGER" >> "$GITHUB_ENV"
           chmod +x "$SDKMANAGER"
 
+      - name: Install Android SDK packages
+        run: |
           "$SDKMANAGER" --sdk_root="$ANDROID_HOME" \
             "platform-tools" \
             "platforms;android-35" \
@@ -44,15 +47,14 @@ jobs:
 
       - name: Accept Android licenses
         run: |
-          SDKMANAGER=$(find "$ANDROID_HOME" -name sdkmanager -type f | head -n 1)
           yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses || true
 
-      - name: Extract TF2 v0.5 ZIP
+      - name: Extract TF2 v0.5 project
         run: |
           ZIP="TF2_Classic_Android_v0.5_LowEnd_Presets.zip"
 
           if [ ! -f "$ZIP" ]; then
-            echo "ERROR: No se encontró el ZIP v0.5"
+            echo "ERROR: ZIP v0.5 not found"
             exit 1
           fi
 
@@ -62,22 +64,17 @@ jobs:
         run: |
           PROJECT="TF2_Classic_Menu_Android"
 
-          if [ ! -f "$PROJECT/settings.gradle" ]; then
-            echo "ERROR: settings.gradle no encontrado"
-            exit 1
-          fi
+          test -f "$PROJECT/settings.gradle" || exit 1
+          test -f "$PROJECT/app/build.gradle" || exit 1
 
-          if [ ! -f "$PROJECT/app/build.gradle" ]; then
-            echo "ERROR: app/build.gradle no encontrado"
-            exit 1
-          fi
+          echo "Android project verified"
 
-      - name: Setup Gradle
+      - name: Setup Gradle 8.7
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
 
-      - name: Build APK Debug
+      - name: Build TF2 APK
         run: |
           gradle --no-daemon \
             -p TF2_Classic_Menu_Android \
@@ -88,7 +85,7 @@ jobs:
           APK="TF2_Classic_Menu_Android/app/build/outputs/apk/debug/app-debug.apk"
 
           if [ ! -f "$APK" ]; then
-            echo "ERROR: APK no generado"
+            echo "ERROR: APK not generated"
             exit 1
           fi
 
